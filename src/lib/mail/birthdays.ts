@@ -4,6 +4,8 @@
  * "Coming up" for the next 4 days, widened to 7 if those are empty. Changes on purpose: no fun
  * facts, no mail when there's nothing to say, people who chose "Hide my birthday" are left out,
  * and the year-end wrap works (early-January birthdays show up in late December).
+ * Each campus's mail lists its own campus first, then the other campus with the same rules
+ * (added 30 Nov 2026); a mail goes out when either campus has something to say.
  * Only day + month are stored. Pure and browser-safe so it can be tested.
  */
 export type Campus = "Mohali" | "Hyderabad";
@@ -47,15 +49,22 @@ export function birthdayMail(
 ): BirthdayMail | null {
   const skip = new Set([...hidden].map((e) => e.toLowerCase()));
   const today = istToday(now);
-  const mine = people
-    .filter((p) => p.campus === campus && !skip.has(p.email.toLowerCase()))
-    .map((p) => ({ ...p, diff: daysUntil(p, today) }));
-
-  const todays = mine.filter((p) => p.diff === 0);
-  const ahead = mine.filter((p) => p.diff > 0).sort((a, b) => a.diff - b.diff || a.name.localeCompare(b.name));
-  let upcoming = ahead.filter((p) => p.diff < 5);
-  if (!upcoming.length) upcoming = ahead.filter((p) => p.diff < 8);
-  if (!todays.length && !upcoming.length) return null;
+  const listFor = (c: Campus) => {
+    const list = people
+      .filter((p) => p.campus === c && !skip.has(p.email.toLowerCase()))
+      .map((p) => ({ ...p, diff: daysUntil(p, today) }));
+    const todays = list.filter((p) => p.diff === 0);
+    const ahead = list.filter((p) => p.diff > 0).sort((a, b) => a.diff - b.diff || a.name.localeCompare(b.name));
+    let upcoming = ahead.filter((p) => p.diff < 5);
+    if (!upcoming.length) upcoming = ahead.filter((p) => p.diff < 8);
+    return { todays, upcoming };
+  };
+  const other: Campus = campus === "Mohali" ? "Hyderabad" : "Mohali";
+  const { todays, upcoming } = listFor(campus);
+  const theirs = listFor(other);
+  const ownEmpty = !todays.length && !upcoming.length;
+  const otherEmpty = !theirs.todays.length && !theirs.upcoming.length;
+  if (ownEmpty && otherEmpty) return null;
 
   const line = (p: { name: string; diff: number }) => `${fmt(today + p.diff * DAY, "short")} &mdash; ${escapeHtml(p.name)}`;
   const parts: string[] = [];
@@ -65,6 +74,13 @@ export function birthdayMail(
   parts.push(
     `<p><b>Coming up:</b></p><p>${upcoming.length ? upcoming.map(line).join("<br>") : `No upcoming birthdays in ${campus} campus`}</p>`,
   );
+  if (!otherEmpty) {
+    parts.push(`<hr style="border:none;border-top:1px solid #d0d0d0;margin:16px 0;"><p><b>${other} campus</b></p>`);
+    if (theirs.todays.length) parts.push(`<p>Today:<br>${theirs.todays.map(line).join("<br>")}</p>`);
+    parts.push(
+      `<p>Coming up:<br>${theirs.upcoming.length ? theirs.upcoming.map(line).join("<br>") : `No upcoming birthdays in ${other} campus`}</p>`,
+    );
+  }
   const settings = `${appUrl}/email-settings`;
   parts.push(
     `<hr style="border:none;border-top:1px solid #d0d0d0;margin:16px 0;">` +
