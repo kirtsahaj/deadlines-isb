@@ -33,8 +33,8 @@ describe("birthday mail", () => {
     expect(m.subject).toBe("ISB Co'27 Mohali Birthdays - 2 November");
     expect(m.today).toEqual(["Asha"]);
     expect(m.upcoming).toEqual(["Ravi", "Zoe"]); // 4 Nov and 6 Nov are within 4 days; 9 Nov is not
-    expect(m.html).toContain("Today's Birthdays in Mohali campus");
-    expect(m.html).toContain("4 Nov &mdash; Ravi");
+    expect(m.html).toContain("Today's Birthdays in Mohali campus</b><br>Mon, 2 Nov &mdash; Asha");
+    expect(m.html).toContain("Wed, 4 Nov &mdash; Ravi");
     expect(m.html).toContain("email-settings?mail=hide_birthday");
   });
 
@@ -44,18 +44,29 @@ describe("birthday mail", () => {
     const other = m.html.indexOf("<b>Hyderabad campus</b>");
     expect(own).toBeGreaterThan(-1);
     expect(other).toBeGreaterThan(own);
-    expect(m.html.slice(other)).toContain("Today:<br>2 Nov &mdash; Hyd");
-    expect(m.html.slice(other)).toContain("No upcoming birthdays in Hyderabad campus");
+    expect(m.html.slice(other)).toContain("<b>Today</b><br>Mon, 2 Nov &mdash; Hyd");
+    expect(m.html.slice(other)).toContain("No birthdays in the next few days");
     // Own lists stay own-campus only.
     expect(m.today).toEqual(["Asha"]);
   });
 
   it("sends a mail when only the other campus has something, and leaves the other section out when it has nothing", () => {
     const onlyHyd = birthdayMail("Mohali", [p("Hyd", 11, 3, "Hyderabad")], [], now, APP)!;
-    expect(onlyHyd.html).toContain("No upcoming birthdays in Mohali campus");
-    expect(onlyHyd.html).toContain("3 Nov &mdash; Hyd");
+    expect(onlyHyd.html).toMatch(/^<div[^>]*><p><b>Mohali campus<\/b><\/p><p>No birthdays in the next few days<\/p>/);
+    expect(onlyHyd.html).toContain("Tue, 3 Nov &mdash; Hyd");
     const onlyMoh = birthdayMail("Mohali", [p("Asha", 11, 2)], [], now, APP)!;
     expect(onlyMoh.html).not.toContain("Hyderabad campus");
+  });
+
+  it("puts people sharing a date on one line, and labels the own campus on days without a birthday", () => {
+    const m = birthdayMail("Mohali", [p("Ravi", 11, 4), p("Meera", 11, 4), p("Asha", 11, 2), p("Bina", 11, 2)], [], now, APP)!;
+    expect(m.html).toContain("Mon, 2 Nov &mdash; Asha, Bina");
+    expect(m.html).toContain("Wed, 4 Nov &mdash; Meera, Ravi");
+    const quiet = birthdayMail("Mohali", [p("Ravi", 11, 4)], [], now, APP)!;
+    expect(quiet.html).toContain("<b>Mohali campus</b>");
+    expect(quiet.html).not.toContain("Today's Birthdays");
+    const todayOnly = birthdayMail("Mohali", [p("Asha", 11, 2)], [], now, APP)!;
+    expect(todayOnly.html).toContain("<b>Coming up</b><br>No birthdays in the next few days");
   });
 
   it("hides hidden people in the other campus list too", () => {

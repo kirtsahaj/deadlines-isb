@@ -37,6 +37,9 @@ export function daysUntil(person: { month: number; day: number }, today: number)
 const fmt = (ms: number, month: "short" | "long") =>
   new Intl.DateTimeFormat("en-IN", { day: "numeric", month, timeZone: "UTC" }).format(ms);
 
+const dayLabel = (ms: number) =>
+  new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(ms);
+
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -53,7 +56,7 @@ export function birthdayMail(
     const list = people
       .filter((p) => p.campus === c && !skip.has(p.email.toLowerCase()))
       .map((p) => ({ ...p, diff: daysUntil(p, today) }));
-    const todays = list.filter((p) => p.diff === 0);
+    const todays = list.filter((p) => p.diff === 0).sort((a, b) => a.name.localeCompare(b.name));
     const ahead = list.filter((p) => p.diff > 0).sort((a, b) => a.diff - b.diff || a.name.localeCompare(b.name));
     let upcoming = ahead.filter((p) => p.diff < 5);
     if (!upcoming.length) upcoming = ahead.filter((p) => p.diff < 8);
@@ -66,20 +69,30 @@ export function birthdayMail(
   const otherEmpty = !theirs.todays.length && !theirs.upcoming.length;
   if (ownEmpty && otherEmpty) return null;
 
-  const line = (p: { name: string; diff: number }) => `${fmt(today + p.diff * DAY, "short")} &mdash; ${escapeHtml(p.name)}`;
+  // One line per date: "Tue, 1 Dec — Asha, Ravi" (names as stored, comma-separated).
+  const lines = (list: { name: string; diff: number }[]) => {
+    const byDay = new Map<number, string[]>();
+    for (const p of list) byDay.set(p.diff, [...(byDay.get(p.diff) ?? []), escapeHtml(p.name)]);
+    return [...byDay.entries()]
+      .sort(([x], [y]) => x - y)
+      .map(([diff, names]) => `${dayLabel(today + diff * DAY)} &mdash; ${names.join(", ")}`)
+      .join("<br>");
+  };
+  const NONE = "No birthdays in the next few days";
   const parts: string[] = [];
+  // Own campus first: "Today's Birthdays in X campus" when someone has a birthday today, else "X campus".
   if (todays.length) {
-    parts.push(`<p><b>Today's Birthdays in ${campus} campus</b></p><p>${todays.map(line).join("<br>")}</p>`);
+    parts.push(`<p><b>Today's Birthdays in ${campus} campus</b><br>${lines(todays)}</p>`);
+  } else {
+    parts.push(`<p><b>${campus} campus</b></p>`);
   }
-  parts.push(
-    `<p><b>Coming up:</b></p><p>${upcoming.length ? upcoming.map(line).join("<br>") : `No upcoming birthdays in ${campus} campus`}</p>`,
-  );
+  if (ownEmpty) parts.push(`<p>${NONE}</p>`);
+  else parts.push(`<p><b>Coming up</b><br>${upcoming.length ? lines(upcoming) : NONE}</p>`);
+  // Then the other campus, left out when it has nothing.
   if (!otherEmpty) {
     parts.push(`<hr style="border:none;border-top:1px solid #d0d0d0;margin:16px 0;"><p><b>${other} campus</b></p>`);
-    if (theirs.todays.length) parts.push(`<p>Today:<br>${theirs.todays.map(line).join("<br>")}</p>`);
-    parts.push(
-      `<p>Coming up:<br>${theirs.upcoming.length ? theirs.upcoming.map(line).join("<br>") : `No upcoming birthdays in ${other} campus`}</p>`,
-    );
+    if (theirs.todays.length) parts.push(`<p><b>Today</b><br>${lines(theirs.todays)}</p>`);
+    parts.push(`<p><b>Coming up</b><br>${theirs.upcoming.length ? lines(theirs.upcoming) : NONE}</p>`);
   }
   const settings = `${appUrl}/email-settings`;
   parts.push(
