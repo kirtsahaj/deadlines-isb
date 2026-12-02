@@ -69,6 +69,11 @@ describe("birthday mail", () => {
     expect(todayOnly.html).toContain("<b>Coming up</b><br>No birthdays in the next few days");
   });
 
+  it("puts a blank line before and after both dividers", () => {
+    const m = birthdayMail("Mohali", people, [], now, APP)!;
+    expect(m.html.match(/<p>&nbsp;<\/p><hr[^>]*><p>&nbsp;<\/p>/g)).toHaveLength(2);
+  });
+
   it("hides hidden people in the other campus list too", () => {
     expect(birthdayMail("Mohali", [p("Hyd", 11, 3, "Hyderabad")], ["hyd@isb.edu"], now, APP)).toBeNull();
   });

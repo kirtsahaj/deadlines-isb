@@ -40,6 +40,9 @@ const fmt = (ms: number, month: "short" | "long") =>
 const dayLabel = (ms: number) =>
   new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(ms);
 
+/** Divider with a blank line before and after (real empty paragraphs, since some mail apps drop margins). */
+const DIVIDER = `<p>&nbsp;</p><hr style="border:none;border-top:1px solid #d0d0d0;margin:16px 0;"><p>&nbsp;</p>`;
+
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -90,13 +93,13 @@ export function birthdayMail(
   else parts.push(`<p><b>Coming up</b><br>${upcoming.length ? lines(upcoming) : NONE}</p>`);
   // Then the other campus, left out when it has nothing.
   if (!otherEmpty) {
-    parts.push(`<hr style="border:none;border-top:1px solid #d0d0d0;margin:16px 0;"><p><b>${other} campus</b></p>`);
+    parts.push(`${DIVIDER}<p><b>${other} campus</b></p>`);
     if (theirs.todays.length) parts.push(`<p><b>Today</b><br>${lines(theirs.todays)}</p>`);
     parts.push(`<p><b>Coming up</b><br>${theirs.upcoming.length ? lines(theirs.upcoming) : NONE}</p>`);
   }
   const settings = `${appUrl}/email-settings`;
   parts.push(
-    `<hr style="border:none;border-top:1px solid #d0d0d0;margin:16px 0;">` +
+    `${DIVIDER}` +
       `<p style="font-size:12px;color:#777777;">Don't want these mails? <a href="${settings}?mail=birthday">Unsubscribe</a> &middot; ` +
       `<a href="${settings}?mail=hide_birthday">Hide my birthday</a></p>` +
       `<p style="font-size:12px;color:#777777;">Track all your deadlines (assignments, prereads and job applications) in one place on the ISB Deadline Tracker: ` +
