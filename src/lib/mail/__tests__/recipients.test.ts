@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recipientLists, recipientsRss, SENDER } from "../recipients";
+import { recipientLists, subscriberLists, recipientsRss, SENDER } from "../recipients";
 
 const rosters = [
   { campus: "Mohali" as const, emails: ["A@isb.edu", "b@isb.edu", SENDER, "a@isb.edu"] },
@@ -24,5 +24,24 @@ describe("mail recipient lists", () => {
     expect(xml).toContain("<description><![CDATA[a@isb.edu;b@isb.edu]]></description>");
     expect(xml).toContain("<category>2</category>");
     expect(xml).toContain("<title><![CDATA[Hyderabad]]></title>");
+  });
+});
+
+describe("job mail opt-in lists", () => {
+  it("keeps only subscribers, split by campus, never the sender, ignoring case", () => {
+    const lists = subscriberLists(
+      [
+        { campus: "Mohali", emails: ["a@isb.edu", "B@isb.edu", "kirt_singh_pgp2027@isb.edu"] },
+        { campus: "Hyderabad", emails: ["c@isb.edu", "d@isb.edu"] },
+      ],
+      ["b@isb.edu", "D@ISB.EDU", "kirt_singh_pgp2027@isb.edu", "nobody@isb.edu"],
+    );
+    expect(lists).toEqual([
+      { campus: "Mohali", emails: ["b@isb.edu"] },
+      { campus: "Hyderabad", emails: ["d@isb.edu"] },
+    ]);
+  });
+  it("is empty when nobody has subscribed", () => {
+    expect(subscriberLists([{ campus: "Mohali", emails: ["a@isb.edu"] }], [])[0]!.emails).toEqual([]);
   });
 });

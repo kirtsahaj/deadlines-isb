@@ -154,6 +154,7 @@ export type MailOptOutRow = {
   jobs: string | null;
   birthday: string | null;
   hideBirthday: string | null;
+  jobsSubscribed: string | null;
   latest: string;
 };
 
@@ -176,7 +177,12 @@ export const getMailOptOuts = createServerFn({ method: "GET" })
     if (!isAdminEmail(typeof email === "string" ? email : "")) throw new Error("forbidden");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { campusFor } = await import("@/lib/term5/catalog.server");
-    const { data: opts, error } = await supabaseAdmin.from("email_unsubscribes").select("email, mail, created_at");
+    const [{ data: unsubs, error }, { data: subs }] = await Promise.all([
+      supabaseAdmin.from("email_unsubscribes").select("email, mail, created_at"),
+      supabaseAdmin.from("mail_subscriptions").select("email, mail, created_at"),
+    ]);
+    // Opt-ins (rolling job updates, from 4 Dec 2026) share the list; "jobs_sub" marks them.
+    const opts = [...(unsubs ?? []), ...(subs ?? []).map((r) => ({ ...r, mail: `${r.mail}_sub` }))];
     if (error) throw new Error("optouts_unavailable");
     const emails = [...new Set((opts ?? []).map((o) => o.email.toLowerCase()))];
     const { data: people } = emails.length
@@ -198,6 +204,7 @@ export const getMailOptOuts = createServerFn({ method: "GET" })
           jobs: null,
           birthday: null,
           hideBirthday: null,
+          jobsSubscribed: null,
           latest: o.created_at,
         };
         byEmail.set(key, row);
@@ -205,6 +212,7 @@ export const getMailOptOuts = createServerFn({ method: "GET" })
       if (o.mail === "jobs") row.jobs = o.created_at;
       else if (o.mail === "birthday") row.birthday = o.created_at;
       else if (o.mail === "hide_birthday") row.hideBirthday = o.created_at;
+      else if (o.mail === "jobs_sub") row.jobsSubscribed = o.created_at;
       if (o.created_at > row.latest) row.latest = o.created_at;
     }
     return { rows: [...byEmail.values()].sort((a, b) => b.latest.localeCompare(a.latest)) };

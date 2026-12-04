@@ -41,17 +41,7 @@ export const Route = createFileRoute("/api/public/resend-inbound")({
           const input = await fetchReceivedEmail(emailId);
           const result = await ingest(supabaseJobStore(), input, ingestConfig());
           console.log(`[placements] ${result.status}: ${result.reason}`);
-          if (result.newJob) {
-            const { newJobWorthAnnouncing } = await import("@/lib/jobs/reminders");
-            if (newJobWorthAnnouncing(result.newJob.deadline, Date.now())) {
-              try {
-                const { notifyNewJob } = await import("@/lib/jobs/reminders.server");
-                await notifyNewJob(result.newJob);
-              } catch {
-                // Alerts are best-effort; the job is already saved.
-              }
-            }
-          }
+          // New-job alerts were stopped on 4 Dec 2026; jobs still feed the opt-in 10 PM mail.
           return Response.json({ ok: true });
         } catch (error) {
           if (error instanceof Error && error.message === "in_progress") return new Response("in progress, retry", { status: 503 });

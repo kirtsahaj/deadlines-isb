@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
- * Private RSS feed of BCC lists for Kirt's daily batch mails (?mail=jobs|birthday): one item per
- * campus, opt-outs from /email-settings removed. Same key as the job-digest feed (Admin page).
+ * Private RSS feed of BCC lists for Kirt's batch mails (?mail=jobs|birthday): one item per campus.
+ * birthday = class list minus opt-outs; jobs = opt-in subscribers only (since 4 Dec 2026), split by campus.
+ * Same key as the job-digest feed (Admin page).
  */
 export const Route = createFileRoute("/api/public/mail-recipients")({
   server: {
@@ -17,18 +18,22 @@ export const Route = createFileRoute("/api/public/mail-recipients")({
         if (mail !== "jobs" && mail !== "birthday") return new Response("Unknown mail", { status: 400 });
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { data, error } = await supabaseAdmin.from("email_unsubscribes").select("email").eq("mail", mail);
-        if (error) return new Response("Unavailable", { status: 503 });
-
         const { rosterEmails } = await import("@/lib/term5/catalog.server");
-        const { recipientLists, recipientsRss } = await import("@/lib/mail/recipients");
-        const lists = recipientLists(
-          [
-            { campus: "Mohali", emails: rosterEmails("MOH") },
-            { campus: "Hyderabad", emails: rosterEmails("HYD") },
-          ],
-          (data ?? []).map((r) => r.email),
-        );
+        const { recipientLists, recipientsRss, subscriberLists } = await import("@/lib/mail/recipients");
+        const rosters = [
+          { campus: "Mohali" as const, emails: rosterEmails("MOH") },
+          { campus: "Hyderabad" as const, emails: rosterEmails("HYD") },
+        ];
+        let lists;
+        if (mail === "jobs") {
+          const { data, error } = await supabaseAdmin.from("mail_subscriptions").select("email").eq("mail", "jobs");
+          if (error) return new Response("Unavailable", { status: 503 });
+          lists = subscriberLists(rosters, (data ?? []).map((r) => r.email));
+        } else {
+          const { data, error } = await supabaseAdmin.from("email_unsubscribes").select("email").eq("mail", mail);
+          if (error) return new Response("Unavailable", { status: 503 });
+          lists = recipientLists(rosters, (data ?? []).map((r) => r.email));
+        }
         return new Response(recipientsRss(mail, lists, Date.now(), "https://deadlines-isb.lovable.app"), {
           headers: { "Content-Type": "application/rss+xml; charset=utf-8", "Cache-Control": "no-store" },
         });

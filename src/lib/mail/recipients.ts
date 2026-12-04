@@ -30,6 +30,20 @@ export function recipientLists(
   });
 }
 
+/** Opt-in lists (job mail since 4 Dec 2026): subscribers on each campus class list, minus the sender. */
+export function subscriberLists(
+  rosters: { campus: CampusList["campus"]; emails: string[] }[],
+  subscribed: Iterable<string>,
+  exclude: Iterable<string> = [SENDER],
+): CampusList[] {
+  const want = new Set([...subscribed].map((e) => e.toLowerCase().trim()));
+  const skip = new Set([...exclude].map((e) => e.toLowerCase().trim()));
+  return rosters.map(({ campus, emails }) => {
+    const out = [...new Set(emails.map((e) => e.toLowerCase().trim()))].filter((e) => e && want.has(e) && !skip.has(e));
+    return { campus, emails: out };
+  });
+}
+
 const cdata = (s: string) => `<![CDATA[${s.replace(/]]>/g, "]]]]><![CDATA[>")}]]>`;
 
 export function recipientsRss(mail: MailKey, lists: CampusList[], now: number, appUrl: string): string {

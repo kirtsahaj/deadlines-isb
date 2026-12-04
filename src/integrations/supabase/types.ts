@@ -503,6 +503,24 @@ export type Database = {
         }
         Relationships: []
       }
+      mail_subscriptions: {
+        Row: {
+          created_at: string
+          email: string
+          mail: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          mail: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          mail?: string
+        }
+        Relationships: []
+      }
       portal_check_runs: {
         Row: {
           active_count: number | null

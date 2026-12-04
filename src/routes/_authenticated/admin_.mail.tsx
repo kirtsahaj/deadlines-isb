@@ -28,7 +28,8 @@ const fmt = new Intl.DateTimeFormat("en-IN", {
   hour12: false,
 });
 
-const KINDS: { key: "jobs" | "birthday" | "hideBirthday"; label: string }[] = [
+const KINDS: { key: "jobsSubscribed" | "jobs" | "birthday" | "hideBirthday"; label: string }[] = [
+  { key: "jobsSubscribed", label: "Subscribed to job updates" },
   { key: "jobs", label: "Job digest" },
   { key: "birthday", label: "Birthday mail" },
   { key: "hideBirthday", label: "Birthday hidden" },
@@ -51,7 +52,8 @@ function MailOptOutsPage() {
   if (user && !allowed) return <Navigate to="/deadlines" replace />;
 
   const stats = [
-    { label: "Left the job digest", value: all.filter((r) => r.jobs).length },
+    { label: "Subscribed to job updates", value: all.filter((r) => r.jobsSubscribed).length },
+    { label: "Left the job digest (before 4 Dec)", value: all.filter((r) => r.jobs).length },
     { label: "Left the birthday mail", value: all.filter((r) => r.birthday).length },
     { label: "Birthdays hidden", value: all.filter((r) => r.hideBirthday).length },
     { label: "People", value: all.length },
@@ -64,7 +66,7 @@ function MailOptOutsPage() {
           <Link to="/admin" className="text-sm text-muted-foreground underline">
             ← Admin
           </Link>
-          <h1 className="font-display text-2xl font-semibold">Mail opt-outs</h1>
+          <h1 className="font-display text-2xl font-semibold">Mail opt-outs &amp; subscriptions</h1>
           <p className="text-sm text-muted-foreground">Unsubscribes and hidden birthdays from the email preferences page. Times in IST.</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void optOuts.refetch()} disabled={optOuts.isFetching}>
@@ -72,7 +74,7 @@ function MailOptOutsPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {stats.map((s) => (
           <div key={s.label} className="surface-card p-4">
             <p className="text-xs text-muted-foreground">{s.label}</p>

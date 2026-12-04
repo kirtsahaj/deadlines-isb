@@ -10,16 +10,16 @@ import { supabase } from "@/integrations/supabase/client";
 import { APP_URL } from "@/components/ShareButton";
 
 /**
- * Email preferences for Kirt's daily batch mails (job deadlines digest, birthday reminder).
- * Standalone page, not part of the app shell: people confirm their ISB email with Microsoft
- * (only to prove the address is theirs), then unsubscribe from one or both mails and/or hide their
- * own birthday from the birthday mail ("hide_birthday" row, same table).
- * Opt-outs live in public.email_unsubscribes (email + mail), readable/writable only by that email.
+ * Email preferences for Kirt's batch mails. Standalone page, not part of the app shell: people confirm
+ * their ISB email with Microsoft (only to prove the address is theirs), then
+ * - subscribe to rolling job updates (opt-in since 4 Dec 2026, public.mail_subscriptions mail='jobs';
+ *   ?mail=jobs pre-ticks it; old jobs opt-outs no longer matter), and/or
+ * - unsubscribe from the birthday mail and/or hide their own birthday (public.email_unsubscribes).
+ * Both tables are readable/writable only by that email (RLS).
  */
 type MailKey = "jobs" | "birthday" | "hide_birthday";
 
 const MAILS: { key: MailKey; name: string; detail: string; kind: "mail" | "hide" }[] = [
-  { key: "jobs", name: "Job deadlines digest", detail: "10 PM, only when an application closes in the next 24 hours", kind: "mail" },
   { key: "birthday", name: "Birthday reminder mail", detail: "Daily list of upcoming birthdays", kind: "mail" },
   { key: "hide_birthday", name: "Hide my birthday", detail: "Don't list my birthday in the mail. I'll still get the mail.", kind: "hide" },
 ];
@@ -33,7 +33,7 @@ export const Route = createFileRoute("/email-settings")({
   head: () => ({
     meta: [
       { title: "Email preferences" },
-      { name: "description", content: "Unsubscribe from the daily job deadlines digest or birthday reminder mail." },
+      { name: "description", content: "Subscribe to rolling job updates, or change your birthday mail settings." },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -49,8 +49,37 @@ function EmailSettings() {
   const email = (session?.user.email ?? "").toLowerCase();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<Set<MailKey>>(() => new Set(mail ? [mail] : []));
+  const [chosen, setChosen] = useState<Set<MailKey>>(() => new Set(mail && mail !== "jobs" ? [mail] : []));
   const [done, setDone] = useState<MailKey[] | null>(null);
+  // Rolling job updates are opt-in (from 4 Dec 2026): ?mail=jobs pre-ticks the subscribe box.
+  const [wantJobs, setWantJobs] = useState(mail === "jobs");
+  const [jobsNote, setJobsNote] = useState<string | null>(null);
+
+  const jobsSubscribed = useQuery({
+    queryKey: ["mail-subscriptions", email],
+    enabled: !!email && isIsbEmail(email),
+    queryFn: async () => {
+      const { data, error } = await supabase.from("mail_subscriptions").select("mail").eq("email", email).eq("mail", "jobs");
+      if (error) throw error;
+      return (data ?? []).length > 0;
+    },
+  });
+
+  async function setJobs(subscribe: boolean) {
+    setBusy(true);
+    setError(null);
+    const { error } = subscribe
+      ? await supabase.from("mail_subscriptions").upsert({ email, mail: "jobs" }, { onConflict: "email,mail" })
+      : await supabase.from("mail_subscriptions").delete().eq("email", email).eq("mail", "jobs");
+    setBusy(false);
+    if (error) {
+      setError("Couldn't save that. Please try again.");
+      return;
+    }
+    setJobsNote(subscribe ? "You're subscribed. You'll get a 10 PM mail whenever an application closes in the next 24 hours." : "You're unsubscribed from rolling job updates.");
+    setWantJobs(false);
+    await queryClient.invalidateQueries({ queryKey: ["mail-subscriptions", email] });
+  }
 
   const unsubscribed = useQuery({
     queryKey: ["email-unsubscribes", email],
@@ -188,6 +217,39 @@ function EmailSettings() {
                   Not you?
                 </button>
               </p>
+
+              <div className="space-y-3 border-b border-border pb-4" aria-label="Subscribe">
+                <p className="text-sm font-medium">Subscribe to:</p>
+                {jobsSubscribed.isLoading ? (
+                  <p className="text-sm text-muted-foreground">Loading…</p>
+                ) : jobsSubscribed.data ? (
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold">Rolling job updates</p>
+                      <p className="text-xs text-muted-foreground">You're subscribed</p>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => void setJobs(false)} disabled={busy}>
+                      Unsubscribe
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <Checkbox className="mt-0.5" checked={wantJobs} onCheckedChange={(v) => setWantJobs(!!v)} />
+                      <span>
+                        <span className="block text-sm font-semibold">Rolling job updates</span>
+                        <span className="block text-xs text-muted-foreground">
+                          A 10 PM mail when a job application closes in the next 24 hours, for roles that open after the main placement process.
+                        </span>
+                      </span>
+                    </label>
+                    <Button className="tap-target" onClick={() => void setJobs(true)} disabled={busy || !wantJobs}>
+                      {busy ? "Saving…" : "Subscribe"}
+                    </Button>
+                  </>
+                )}
+                {jobsNote && <p role="status" className="text-sm">{jobsNote}</p>}
+              </div>
 
               {done ? (
                 <div className="space-y-3">
